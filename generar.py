@@ -47,14 +47,16 @@ def log(*a):
 
 def pedir(metodo, url, **kw):
     espera = 60
-    for intento in range(8):
+    for intento in range(12):
         try:
             r = web.request(metodo, url, timeout=30, **kw)
             if r.status_code == 200:
                 return r.text
             if r.status_code == 429:      # límite de peticiones: esperar de verdad
+                # El Retry-After de la web (~60-90 s) se queda corto: el límite es por
+                # número de peticiones, así que la espera propia sigue creciendo igual.
                 ra = r.headers.get("Retry-After", "")
-                pausa = int(ra) if ra.isdigit() else espera
+                pausa = max(int(ra), espera) if ra.isdigit() else espera
                 log(f"  429: espero {pausa} s (intento {intento + 1})")
                 time.sleep(pausa)
                 espera = min(espera * 2, 600)
