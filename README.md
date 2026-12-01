@@ -37,13 +37,20 @@ GitHub Pages sirve tal cual (no hay servidor).
 
 ## Actualizar
 
+Lo hace GitHub Actions (`.github/workflows/actualizar.yml`) cada lunes, y a mano desde
+la pestaña Actions → "Actualizar catálogo" → Run workflow. El job ejecuta `generar.py`,
+publica `docs/` en GitHub Pages (no se guarda en git), hace commit de
+`datos/imdb-extra.json` si ha cambiado y deja `datos/peliculas.json` como artefacto del job.
+Si falla, la web sigue con la versión anterior.
+
+En local, para probar:
+
 ```sh
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt   # la primera vez
 .venv/bin/python generar.py      # ~50 min, 1 petición cada 3 s
-git add -A && git commit -m "Actualizar catálogo" && git push
 ```
 
 Si la web corta (error 429, demasiadas peticiones; a 1 petición/s salta tras unas 1.000),
-el script espera y reintenta. Si aun así se para, `generar.py --reusar` retoma desde la
-última fase guardada (listado, cada género, cada búsqueda de IMDb) en vez de empezar de cero.
-No bajar la pausa: el bloqueo afecta a toda la IP de casa, también al navegador.
+el script espera y reintenta. En local, si aun así se para, `generar.py --reusar` retoma
+desde la última fase guardada en vez de empezar de cero.
+No bajar la pausa: el bloqueo afecta a toda la IP.

@@ -1,0 +1,64 @@
+name: Actualizar catálogo
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 4 * * 1"   # lunes 04:17 UTC
+
+permissions:
+  contents: write      # commit de datos/imdb-extra.json
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  generar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Generar addon
+        run: python generar.py
+
+      - name: Guardar caché de IMDb
+        if: always()
+        run: |
+          [ -f datos/imdb-extra.json ] || exit 0
+          git add datos/imdb-extra.json
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Actualizar caché de IMDb"
+          git push
+
+      - name: Volcado para revisar
+        uses: actions/upload-artifact@v4
+        with:
+          name: peliculas
+          path: datos/peliculas.json
+          retention-days: 30
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+
+  publicar:
+    needs: generar
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
