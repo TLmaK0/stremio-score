@@ -1,12 +1,27 @@
 name: Actualizar catálogo
 
+# Recorrer FilmAffinity (~50 min) solo los lunes o a mano con "recorrer"; el resto de
+# veces (cambios de código o de la página) se publica con datos/catalogo.json (~4 min).
 on:
   workflow_dispatch:
+    inputs:
+      recorrer:
+        description: "Recorrer FilmAffinity de nuevo (~50 min) antes de publicar"
+        type: boolean
+        default: false
   schedule:
     - cron: "17 4 * * 1"   # lunes 04:17 UTC
+  push:
+    branches: [main]
+    paths:
+      - generar.py
+      - pagina/**
+      - datos/**
+      - requirements.txt
+      - .github/workflows/actualizar.yml
 
 permissions:
-  contents: write      # commit de datos/imdb-extra.json
+  contents: write      # commit de datos/catalogo.json y datos/imdb-extra.json
   pages: write
   id-token: write
 
@@ -28,26 +43,24 @@ jobs:
 
       - run: pip install -r requirements.txt
 
-      - name: Generar addon
-        run: python generar.py
+      - name: Recorrer FilmAffinity
+        if: github.event_name == 'schedule' || inputs.recorrer
+        run: python generar.py --recorrer
 
-      - name: Guardar caché de IMDb
-        if: always()
+      - name: Guardar datos
+        # always: aunque el recorrido se corte, la caché de IMDb guarda lo ya buscado
+        if: always() && (github.event_name == 'schedule' || inputs.recorrer)
         run: |
-          [ -f datos/imdb-extra.json ] || exit 0
-          git add datos/imdb-extra.json
+          git add datos/catalogo.json datos/imdb-extra.json
           git diff --cached --quiet && exit 0
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Actualizar caché de IMDb"
+          git commit -m "Actualizar datos de FilmAffinity"
+          git pull --rebase
           git push
 
-      - name: Volcado para revisar
-        uses: actions/upload-artifact@v4
-        with:
-          name: peliculas
-          path: datos/peliculas.json
-          retention-days: 30
+      - name: Generar addon
+        run: python generar.py
 
       - uses: actions/upload-pages-artifact@v3
         with:

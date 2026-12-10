@@ -35,40 +35,50 @@ con Stremio y al terminar cierra la sesión que ha recibido.
 
 ## Cómo funciona
 
-`generar.py` lee el top de FilmAffinity y escribe un addon estático en `docs/`, que
-GitHub Pages sirve tal cual (no hay servidor).
+`generar.py` escribe un addon estático en `docs/`, que GitHub Pages sirve tal cual (no
+hay servidor). Tiene dos pasos, porque el primero es lento y el segundo no:
+
+**Recorrer** (`generar.py --recorrer`, ~50 min): FilmAffinity → `datos/catalogo.json`.
 
 1. Recorre el listado **entero** (todas las películas con ≥ 1.000 votos) y comprueba que
    el número de películas distintas coincide con el total que anuncia la web; si no, se
-   para sin publicar nada.
+   para sin guardar nada.
 2. Se queda con las de nota ≥ 6,0 y repite el recorrido por cada género (hasta nota 6).
 3. Pasa cada película a ID de IMDb con Wikidata (propiedad P480 → P345). Las que no
    están ahí se buscan por título original y año en el buscador de IMDb; el resultado
    se guarda en `datos/imdb-extra.json` para no repetirlo. Ahí se puede corregir a mano
    un emparejamiento (`"id-web": "tt…"`).
-4. Descarga de Cinemeta la ficha de cada película y le añade la nota de FilmAffinity.
-5. Escribe `docs/manifest.json`, los catálogos (general y por época, función
+4. Guarda en `datos/catalogo.json` cada película (título, año, nota, votos, IMDb y
+   géneros). Va en git: se puede revisar y cada cambio queda en el historial.
+
+**Publicar** (`generar.py`, ~4 min): `datos/catalogo.json` → `docs/`.
+
+1. Descarga de Cinemeta la ficha de cada película y le añade la nota de FilmAffinity.
+2. Escribe `docs/manifest.json`, los catálogos (general y por época, función
    `epocas()`) paginados de 100 en 100, las fichas en `docs/meta/movie/` y copia la
    página de instalación (`pagina/`).
 
-`datos/peliculas.json` es el volcado completo (título, año, nota, votos, IMDb) para revisar.
-
 ## Actualizar
 
-Lo hace GitHub Actions (`.github/workflows/actualizar.yml`) cada lunes, y a mano desde
-la pestaña Actions → "Actualizar catálogo" → Run workflow. El job ejecuta `generar.py`,
-publica `docs/` en GitHub Pages (no se guarda en git), hace commit de
-`datos/imdb-extra.json` si ha cambiado y deja `datos/peliculas.json` como artefacto del job.
-Si falla, la web sigue con la versión anterior.
+Lo hace GitHub Actions (`.github/workflows/actualizar.yml`):
+
+- **Cada lunes**: recorre FilmAffinity, hace commit de `datos/` si ha cambiado y publica.
+- **Con cada push a main** que toque el código, la página o `datos/`: solo publica, con
+  los datos ya guardados (unos minutos).
+- **A mano**: pestaña Actions → "Actualizar catálogo" → Run workflow; marcando
+  "Recorrer FilmAffinity" recorre de nuevo antes de publicar.
+
+`docs/` no se guarda en git. Si algo falla, la web sigue con la versión anterior.
 
 En local, para probar:
 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt   # la primera vez
-.venv/bin/python generar.py      # ~50 min, 1 petición cada 3 s
+.venv/bin/python generar.py              # publicar en docs/ con datos/catalogo.json
+.venv/bin/python generar.py --recorrer   # recorrer FilmAffinity (~50 min, 1 petición cada 3 s)
 ```
 
 Si la web corta (error 429, demasiadas peticiones; a 1 petición/s salta tras unas 1.000),
-el script espera y reintenta. En local, si aun así se para, `generar.py --reusar` retoma
+el script espera y reintenta. En local, si aun así se para, `--recorrer --reusar` retoma
 desde la última fase guardada en vez de empezar de cero.
 No bajar la pausa: el bloqueo afecta a toda la IP.

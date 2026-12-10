@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
 """Genera un addon estático de Stremio con películas ordenadas por nota media.
 
-Fuente: el "top" de FilmAffinity (películas, sin documentales, series ni telefilms,
-mínimo 1.000 votos). Se queda con las de nota >= NOTA_MIN, las pasa a ID de IMDb
-(Wikidata y, si falta, buscador de IMDb) y escribe el addon en docs/ para GitHub Pages.
+Dos pasos, separados porque el primero es lento (~50 min) y el segundo no (~3 min):
 
-Uso:  .venv/bin/python generar.py
+  generar.py --recorrer   Recorre el "top" de FilmAffinity (películas, sin documentales,
+                          series ni telefilms, mínimo 1.000 votos), se queda con las de
+                          nota >= NOTA_MIN, las pasa a ID de IMDb (Wikidata y, si falta,
+                          buscador de IMDb) y lo guarda en datos/catalogo.json (va en git).
+  generar.py              Con datos/catalogo.json, descarga las fichas de Cinemeta y
+                          escribe el addon en docs/ para GitHub Pages.
+
+--reusar (con --recorrer) retoma un recorrido cortado desde la última fase guardada.
 """
 import json
 import re
@@ -27,7 +32,7 @@ SALIDA = RAIZ / "docs"
 PAGINA = RAIZ / "pagina"                            # web de instalación (botón "Fix Score")
 WEB = "https://tlmak0.github.io/stremio-score/"
 CACHE_IMDB = RAIZ / "datos" / "imdb-extra.json"     # emparejamientos fuera de Wikidata
-DATOS = RAIZ / "datos" / "peliculas.json"           # volcado completo (para revisar)
+CATALOGO = RAIZ / "datos" / "catalogo.json"         # resultado del recorrido (va en git)
 LISTADO = RAIZ / "datos" / ".listado.json"          # recorrido en bruto, para --reusar
 
 CINEMETA = "https://v3-cinemeta.strem.io/meta/movie/{}.json"
@@ -314,27 +319,42 @@ def recorrer_todo(reusar):
     return d["pelis"], d["generos"]
 
 
-def main():
-    pelis, por_genero = recorrer_todo("--reusar" in sys.argv)
-    por_genero = {k: set(v) for k, v in por_genero.items()}
-
+def recorrer_y_guardar(reusar):
+    """Paso lento: FilmAffinity + IMDb -> datos/catalogo.json."""
+    pelis, por_genero = recorrer_todo(reusar)
     emparejar(pelis)
     sin = [p for p in pelis if not p["imdb"]]
     log(f"Sin ID de IMDb: {len(sin)} (se omiten)")
     for p in sin:
         log(f"  - {p['titulo']} ({p['anio']}) film{p['fa']}")
-
-    # no repetir el mismo tt en el catálogo
-    vistos, ok = set(), []
     for p in pelis:
+        p.pop("original", None)
+        p["generos"] = [g for g, ids in por_genero.items() if p["fa"] in ids]
+    CATALOGO.parent.mkdir(exist_ok=True)
+    # una película por línea: el diff semanal en git se lee película a película
+    CATALOGO.write_text("[\n" + ",\n".join(json.dumps(p, ensure_ascii=False) for p in pelis) + "\n]\n")
+    log(f"Guardado {CATALOGO.relative_to(RAIZ)}: {len(pelis)} películas")
+
+
+def publicar():
+    """Paso rápido: datos/catalogo.json -> docs/."""
+    pelis = json.loads(CATALOGO.read_text())
+    por_genero = {g: set() for g in GENEROS.values()}
+    vistos, ok = set(), []                 # no repetir el mismo tt en el catálogo
+    for p in pelis:
+        for g in p.get("generos", []):
+            por_genero.setdefault(g, set()).add(p["fa"])
         if p["imdb"] and p["imdb"] not in vistos:
             vistos.add(p["imdb"])
             ok.append(p)
-
-    DATOS.parent.mkdir(exist_ok=True)
-    DATOS.write_text(json.dumps(pelis, indent=1, ensure_ascii=False))
-
     escribir_addon(ok, por_genero, fichas(ok))
+
+
+def main():
+    if "--recorrer" in sys.argv:
+        recorrer_y_guardar("--reusar" in sys.argv)
+    else:
+        publicar()
 
 
 def escribir_addon(ok, por_genero, metas, anio_actual=None):
