@@ -22,9 +22,7 @@
   .suave { color: var(--suave); font-size: .9rem; }
   .caja { margin-top: 2rem; background: var(--caja); border: 1px solid var(--borde); border-radius: 12px; padding: 1rem; }
   code { word-break: break-all; font-size: .85rem; }
-  label { display: block; font-size: .9rem; margin: .75rem 0 .25rem; }
-  input { width: 100%; padding: .65rem .75rem; font: inherit; color: var(--texto); background: var(--fondo);
-          border: 1px solid var(--borde); border-radius: 8px; }
+  #qr { display: block; margin: .5rem 0; background: #fff; border-radius: 8px; padding: 6px; }
   button { display: inline-block; margin-top: 1rem; padding: .7rem 1.4rem; font: inherit; font-weight: 600;
            color: #fff; background: var(--acento); border: 0; border-radius: 8px; cursor: pointer; text-decoration: none; }
   button:disabled { opacity: .6; cursor: wait; }
@@ -39,35 +37,47 @@
   <p class="suave">Películas de mejor a peor nota de FilmAffinity, por género y por época.</p>
 
   <div class="caja">
-    <p>Entra con tu cuenta de Stremio y pulsa el botón: instala Score (o lo actualiza) y lo
-       coloca <strong>antes que Cinemeta</strong> en tu lista de addons, que es lo que hace falta
-       para ver la nota de FilmAffinity en la ficha de cada película.</p>
+    <p>Pulsa el botón y aprueba el acceso en la web de Stremio: Score se instala (o se
+       actualiza) y queda <strong>antes que Cinemeta</strong> en tu lista de addons, que es lo
+       que hace falta para ver la nota de FilmAffinity en la ficha de cada película.</p>
     <p class="suave">Aparece en todos tus aparatos con esa cuenta, también en la tele.
        Si algún día lo desinstalas o lo mueves, vuelve aquí y pulsa otra vez.</p>
-    <form id="form">
-      <label for="email">Email de tu cuenta de Stremio</label>
-      <input id="email" type="email" autocomplete="username" required>
-      <label for="password">Contraseña</label>
-      <input id="password" type="password" autocomplete="current-password" required>
-      <button id="boton" type="submit">Fix Score</button>
-    </form>
+    <button id="boton" type="button">Fix Score</button>
+    <div id="enlace" hidden>
+      <p>Aprueba el acceso en la pestaña de Stremio que se ha abierto, o abre
+         <a id="enlace-url" target="_blank" rel="noopener"></a> en cualquier aparato donde
+         tengas Stremio abierto con tu cuenta:</p>
+      <img id="qr" alt="Código QR del enlace" width="160" height="160">
+      <p class="suave">Esperando a que lo apruebes…</p>
+    </div>
     <div id="estado" role="status"></div>
-    <p class="suave">Tus datos van solo de este navegador a Stremio (api.strem.io); no se guardan en ningún
-       sitio y al terminar se cierra la sesión abierta aquí. El código está en
+    <p class="suave">No te pide la contraseña: se usa el enlace de aparatos de Stremio, el mismo
+       con el que inician sesión sus apps de tele. Esta página no guarda nada y al terminar
+       cierra la sesión que ha recibido. El código está en
        <a href="https://github.com/TLmaK0/stremio-score/blob/main/pagina/fix.js">fix.js</a>.</p>
   </div>
 </main>
 <script src="fix.js"></script>
 <script>
-  const form = document.getElementById("form"), boton = document.getElementById("boton"),
-        estado = document.getElementById("estado");
+  const boton = document.getElementById("boton"), estado = document.getElementById("estado"),
+        enlace = document.getElementById("enlace");
   const aviso = (t, clase = "") => { estado.className = clase; estado.textContent = t; };
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault();
+  boton.addEventListener("click", async () => {
     boton.disabled = true;
+    aviso("Pidiendo un código a Stremio…");
+    // la pestaña se abre ya, dentro del clic: si se abre después, el navegador la bloquea
+    const pestana = window.open("about:blank", "_blank");
     try {
-      const r = await fixScore(form.email.value.trim(), form.password.value, aviso);
-      form.password.value = "";
+      const authKey = await conectar((url, codigo, qr) => {
+        const a = document.getElementById("enlace-url");
+        a.href = url; a.textContent = url.replace("https://", "");
+        document.getElementById("qr").src = qr;
+        enlace.hidden = false;
+        aviso("");
+        if (pestana) pestana.location = url;
+      });
+      enlace.hidden = true;
+      const r = await fixScore(authKey, aviso);
       aviso((r.instalado ? "Score instalado y colocado" : "Listo: Score va") +
             " antes que Cinemeta. Cierra y vuelve a abrir Stremio en tus aparatos (también en la tele).", "ok");
       const ol = document.createElement("ol");
@@ -79,8 +89,9 @@
       }
       estado.append(ol);
     } catch (err) {
-      aviso("No se pudo: " + (err.message === "User not found" ? "no hay ninguna cuenta con ese email"
-            : err.message === "Wrong password" ? "contraseña incorrecta" : err.message), "mal");
+      enlace.hidden = true;
+      try { if (pestana && pestana.location.href === "about:blank") pestana.close(); } catch (e) { /* ya en Stremio */ }
+      aviso("No se pudo: " + err.message, "mal");
     } finally {
       boton.disabled = false;
     }

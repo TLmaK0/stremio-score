@@ -15,16 +15,18 @@ años 80, 70 y 60, y "Antes de 1960".
 
 ## Instalar
 
-Entra en **https://tlmak0.github.io/stremio-score/**, inicia sesión con tu cuenta de
-Stremio y pulsa **Fix Score**. Eso instala el addon (o lo actualiza) y lo coloca antes
+Entra en **https://tlmak0.github.io/stremio-score/**, pulsa **Fix Score** y aprueba el
+acceso en la web de Stremio que se abre (o con el enlace/QR desde otro aparato). Sin
+contraseña: es el mismo enlace de aparatos (`link.stremio.com`) con el que inician sesión
+las apps de tele de Stremio. Eso instala el addon (o lo actualiza) y lo coloca antes
 que Cinemeta en tu lista de addons. Va a la cuenta, así que aparece en todos los aparatos
 con esa cuenta (también en la tele: ciérrala y ábrela).
 
 Por qué antes que Cinemeta: Stremio no mezcla fichas, usa la del **primer** addon de la
 lista que la tenga, y Cinemeta va primero de serie. Solo así se ve la nota de
 FilmAffinity en la ficha. Stremio no deja reordenar desde la app; la página lo hace con
-la API de Stremio (`pagina/fix.js`) desde el propio navegador, sin servidor: los datos
-van solo a `api.strem.io` y al terminar cierra la sesión que ha abierto.
+la API de Stremio (`pagina/fix.js`) desde el propio navegador, sin servidor: solo habla
+con Stremio y al terminar cierra la sesión que ha recibido.
 
 - Solo cambian las fichas de las películas del catálogo; con el resto este addon no
   responde y Stremio sigue con Cinemeta.
