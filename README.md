@@ -9,9 +9,9 @@ años 80, 70 y 60, y "Antes de 1960".
 
 - Nota media **≥ 6,0** y **más de 1.000 votos**.
 - Solo películas: sin documentales, series ni telefilms.
-- Da también la ficha de cada película del catálogo: la de Cinemeta con la nota de
-  FilmAffinity al principio de la sinopsis y como enlace junto a la de IMDb. Los enlaces
-  para verla salen de los addons que tengas instalados.
+- Da también la ficha de cada película del catálogo: la de Cinemeta, con el título en
+  español y la nota de FilmAffinity al principio de la sinopsis ("🍿 9,0 · 179.208
+  votos"). Los enlaces para verla salen de los addons que tengas instalados.
 
 ## Instalar
 

@@ -221,7 +221,7 @@ def meta(p):
         "id": p["imdb"], "type": "movie", "name": p["titulo"],
         "poster": f"https://images.metahub.space/poster/medium/{p['imdb']}/img",
         "releaseInfo": str(p["anio"] or ""),
-        "description": f"★ {nota} · {votos} votos",
+        "description": f"🍿 {nota} · {votos} votos",
     }
 
 
@@ -241,7 +241,7 @@ def ficha_cinemeta(imdb):
 
 
 def fichas(pelis):
-    """Ficha de cada película: la de Cinemeta más la nota de FilmAffinity.
+    """Ficha de cada película: la de Cinemeta con la nota de FilmAffinity al principio de la sinopsis.
 
     Stremio no mezcla fichas de varios addons: usa la del primero de la lista que
     responda. Si este addon va antes que Cinemeta, su ficha tiene que ir completa.
@@ -258,13 +258,8 @@ def fichas(pelis):
         m = {k: v for k, v in m.items() if k not in ("popularities", "popularity")}
         m["id"] = p["imdb"]
         m["name"] = p["titulo"]           # título en español, como en el catálogo
-        linea = f"★ FilmAffinity {nota} ({votos} votos)"
+        linea = f"🍿 {nota} · {votos} votos"
         m["description"] = linea + ("\n\n" + m["description"] if m.get("description") else "")
-        enlace = {"name": nota, "category": "FilmAffinity",
-                  "url": f"https://www.filmaffinity.com/es/film{p['fa']}.html"}
-        links = m.get("links") or []
-        pos = next((i + 1 for i, link in enumerate(links) if link.get("category") == "imdb"), 0)
-        m["links"] = links[:pos] + [enlace] + links[pos:]
         out[p["imdb"]] = m
     log(f"  {len(out)}/{len(pelis)} (las que faltan, sin ficha propia: sale la de Cinemeta)")
     return out
