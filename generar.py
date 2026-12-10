@@ -13,6 +13,7 @@ import shutil
 import sys
 import time
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import quote
 
@@ -27,6 +28,7 @@ CACHE_IMDB = RAIZ / "datos" / "imdb-extra.json"     # emparejamientos fuera de W
 DATOS = RAIZ / "datos" / "peliculas.json"           # volcado completo (para revisar)
 LISTADO = RAIZ / "datos" / ".listado.json"          # recorrido en bruto, para --reusar
 
+CINEMETA = "https://v3-cinemeta.strem.io/meta/movie/{}.json"
 BASE = "https://www.filmaffinity.com/es/topgen.php"
 FILTRO = (f"movietype=movie%7Cex-tv&country=&fromyear=1874&toyear={time.localtime().tm_year}"
           "&ratingcount=3&runtimemin=0&runtimemax=7&orderby=avg")
@@ -37,6 +39,26 @@ GENEROS = {  # código web -> nombre en Stremio (sin Documental ni Serie de TV)
     "FAN": "Fantástico", "INF": "Infantil", "INT": "Intriga", "MU": "Musical",
     "RO": "Romance", "TE": "Terror", "TH": "Thriller", "WE": "Western",
 }
+
+
+def epocas(anio_actual):
+    """Tramos de años, de más reciente a más antiguo: (id, nombre, desde, hasta).
+
+    De 5 en 5 años desde 1990; antes, décadas; y todo lo anterior a 1960 junto.
+    Cada tramo es un catálogo propio, para que salga como fila en la portada de Stremio.
+    """
+    tramos = []
+    desde = anio_actual // 5 * 5
+    while desde >= 1990:
+        hasta = desde + 4
+        nombre = str(desde) if desde == anio_actual else f"{desde}–{min(hasta, anio_actual)}"
+        tramos.append((f"score-{desde}", nombre, desde, hasta))
+        desde -= 5
+    for decada in (1980, 1970, 1960):
+        tramos.append((f"score-{decada}", f"Años {decada % 100}", decada, decada + 9))
+    tramos.append(("score-antes-1960", "Antes de 1960", 0, 1959))
+    return tramos
+
 
 web = requests.Session(impersonate="chrome")
 
@@ -196,7 +218,53 @@ def meta(p):
     }
 
 
+def ficha_cinemeta(imdb):
+    """Ficha completa de Cinemeta, o None si no la da (entonces Stremio usará la de Cinemeta)."""
+    for intento in range(3):
+        try:
+            r = requests.get(CINEMETA.format(imdb), timeout=30)
+            if r.status_code == 200:
+                return r.json().get("meta") or None
+            if r.status_code == 404:
+                return None
+        except Exception:
+            pass
+        time.sleep(5 * (intento + 1))
+    return None
+
+
+def fichas(pelis):
+    """Ficha de cada película: la de Cinemeta más la nota de FilmAffinity.
+
+    Stremio no mezcla fichas de varios addons: usa la del primero de la lista que
+    responda. Si este addon va antes que Cinemeta, su ficha tiene que ir completa.
+    """
+    log("Fichas de Cinemeta…")
+    with ThreadPoolExecutor(4) as hilos:
+        cinemeta = list(hilos.map(ficha_cinemeta, [p["imdb"] for p in pelis]))
+    out = {}
+    for p, m in zip(pelis, cinemeta):
+        if not m:
+            continue
+        nota = f"{p['nota']:.1f}".replace(".", ",")
+        votos = f"{p['votos']:,}".replace(",", ".")
+        m = {k: v for k, v in m.items() if k not in ("popularities", "popularity")}
+        m["id"] = p["imdb"]
+        m["name"] = p["titulo"]           # título en español, como en el catálogo
+        linea = f"★ FilmAffinity {nota} ({votos} votos)"
+        m["description"] = linea + ("\n\n" + m["description"] if m.get("description") else "")
+        enlace = {"name": nota, "category": "FilmAffinity",
+                  "url": f"https://www.filmaffinity.com/es/film{p['fa']}.html"}
+        links = m.get("links") or []
+        pos = next((i + 1 for i, link in enumerate(links) if link.get("category") == "imdb"), 0)
+        m["links"] = links[:pos] + [enlace] + links[pos:]
+        out[p["imdb"]] = m
+    log(f"  {len(out)}/{len(pelis)} (las que faltan, sin ficha propia: sale la de Cinemeta)")
+    return out
+
+
 def escribir_catalogo(carpeta, pelis, genero=None):
+    """Escribe un catálogo paginado en carpeta (= catalog/movie/<id>/)."""
     metas = [meta(p) for p in pelis]
     paginas = [metas[i:i + PAGINA_STREMIO] for i in range(0, len(metas), PAGINA_STREMIO)] or [[]]
     for n, trozo in enumerate(paginas):
@@ -209,7 +277,7 @@ def escribir_catalogo(carpeta, pelis, genero=None):
             if skip:
                 nombres.append(f"skip={skip}&genre={genero}")
         for nombre in nombres:
-            f = carpeta / (f"{nombre}.json" if nombre else "../score.json")
+            f = carpeta / f"{nombre}.json" if nombre else carpeta.with_suffix(".json")
             f.write_text(json.dumps({"metas": trozo}, ensure_ascii=False, separators=(",", ":")))
 
 
@@ -264,33 +332,49 @@ def main():
     DATOS.parent.mkdir(exist_ok=True)
     DATOS.write_text(json.dumps(pelis, indent=1, ensure_ascii=False))
 
+    escribir_addon(ok, por_genero, fichas(ok))
+
+
+def escribir_addon(ok, por_genero, metas, anio_actual=None):
+    """Escribe docs/: manifest, catálogos (general y por época, con filtro de género) y fichas."""
+    anio_actual = anio_actual or time.localtime().tm_year
     if SALIDA.exists():
         shutil.rmtree(SALIDA)
-    carpeta = SALIDA / "catalog" / "movie" / "score"
+    extra = [{"name": "genre", "options": list(GENEROS.values())}, {"name": "skip"}]
+    catalogos = [("score", "Mejor valoradas", ok)]
+    for cid, nombre, desde, hasta in epocas(anio_actual):
+        catalogos.append((cid, f"Mejor valoradas · {nombre}",
+                          [p for p in ok if p["anio"] and desde <= p["anio"] <= hasta]))
+
+    for cid, _, pelis in catalogos:
+        carpeta = SALIDA / "catalog" / "movie" / cid
+        carpeta.mkdir(parents=True)
+        escribir_catalogo(carpeta, pelis)
+        for nombre, ids in por_genero.items():
+            escribir_catalogo(carpeta, [p for p in pelis if p["fa"] in ids], nombre)
+        log(f"  {cid}: {len(pelis)}")
+
+    carpeta = SALIDA / "meta" / "movie"
     carpeta.mkdir(parents=True)
-    escribir_catalogo(carpeta, ok)
-    for nombre, ids in por_genero.items():
-        escribir_catalogo(carpeta, [p for p in ok if p["fa"] in ids], nombre)
+    for imdb, m in metas.items():
+        (carpeta / f"{imdb}.json").write_text(json.dumps({"meta": m}, ensure_ascii=False, separators=(",", ":")))
 
     manifest = {
         "id": "org.tlmak0.score",
-        "version": "1.0.0",
+        "version": "1.2.0",
         "name": "Score",
         "description": f"Películas con nota media ≥ {NOTA_MIN:g} y más de 1.000 votos, de mejor a peor "
-                       f"({len(ok)} títulos). Sin documentales, series ni telefilms.",
-        "resources": ["catalog"],
+                       f"({len(ok)} títulos), también por época. Sin documentales, series ni telefilms.",
+        "resources": ["catalog", "meta"],
         "types": ["movie"],
         "idPrefixes": ["tt"],
-        "catalogs": [{
-            "type": "movie", "id": "score", "name": "Mejor valoradas",
-            "extra": [{"name": "genre", "options": list(GENEROS.values())}, {"name": "skip"}],
-        }],
+        "catalogs": [{"type": "movie", "id": cid, "name": nombre, "extra": extra}
+                     for cid, nombre, _ in catalogos],
         "behaviorHints": {"configurable": False},
     }
     (SALIDA / "manifest.json").write_text(json.dumps(manifest, indent=1, ensure_ascii=False))
     (SALIDA / ".nojekyll").write_text("")
     log(f"Listo: {len(ok)} películas en {SALIDA}")
-
 
 if __name__ == "__main__":
     main()
