@@ -24,6 +24,8 @@ PAGINA_STREMIO = 100          # elementos por página de catálogo
 PAUSA = 3.0                   # segundos entre peticiones a la web (a 1 s salta el límite tras ~1.000)
 RAIZ = Path(__file__).resolve().parent
 SALIDA = RAIZ / "docs"
+PAGINA = RAIZ / "pagina"                            # web de instalación (botón "Fix Score")
+WEB = "https://tlmak0.github.io/stremio-score/"
 CACHE_IMDB = RAIZ / "datos" / "imdb-extra.json"     # emparejamientos fuera de Wikidata
 DATOS = RAIZ / "datos" / "peliculas.json"           # volcado completo (para revisar)
 LISTADO = RAIZ / "datos" / ".listado.json"          # recorrido en bruto, para --reusar
@@ -364,7 +366,8 @@ def escribir_addon(ok, por_genero, metas, anio_actual=None):
         "version": "1.2.0",
         "name": "Score",
         "description": f"Películas con nota media ≥ {NOTA_MIN:g} y más de 1.000 votos, de mejor a peor "
-                       f"({len(ok)} títulos), también por época. Sin documentales, series ni telefilms.",
+                       f"({len(ok)} títulos), también por época. Sin documentales, series ni telefilms. "
+                       f"Para ver la nota de FilmAffinity en la ficha, pulsa «Fix Score» en {WEB}",
         "resources": ["catalog", "meta"],
         "types": ["movie"],
         "idPrefixes": ["tt"],
@@ -374,6 +377,8 @@ def escribir_addon(ok, por_genero, metas, anio_actual=None):
     }
     (SALIDA / "manifest.json").write_text(json.dumps(manifest, indent=1, ensure_ascii=False))
     (SALIDA / ".nojekyll").write_text("")
+    for f in PAGINA.iterdir():
+        shutil.copy(f, SALIDA / f.name)
     log(f"Listo: {len(ok)} películas en {SALIDA}")
 
 if __name__ == "__main__":

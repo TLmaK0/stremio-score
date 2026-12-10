@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Score para Stremio</title>
+<style>
+  :root { --fondo: #f6f4ef; --texto: #1d1b18; --suave: #6b665d; --caja: #fff; --borde: #ddd8cc;
+          --acento: #c8501e; --ok: #2f7d4a; --mal: #b3261e; }
+  @media (prefers-color-scheme: dark) {
+    :root { --fondo: #15140f; --texto: #ece8df; --suave: #a19b8f; --caja: #1f1d17; --borde: #37332a;
+            --acento: #f07a45; --ok: #6cc18a; --mal: #f2766d; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--fondo); color: var(--texto);
+         font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 34rem; margin: 0 auto; padding: 2.5rem 16px 3rem; }
+  h1 { font-size: 2rem; margin: 0 0 .25rem; letter-spacing: -.02em; }
+  h1 span { color: var(--acento); }
+  a { color: var(--acento); }
+  p { margin: .5rem 0; }
+  .suave { color: var(--suave); font-size: .9rem; }
+  .caja { margin-top: 2rem; background: var(--caja); border: 1px solid var(--borde); border-radius: 12px; padding: 1rem; }
+  code { word-break: break-all; font-size: .85rem; }
+  label { display: block; font-size: .9rem; margin: .75rem 0 .25rem; }
+  input { width: 100%; padding: .65rem .75rem; font: inherit; color: var(--texto); background: var(--fondo);
+          border: 1px solid var(--borde); border-radius: 8px; }
+  button { display: inline-block; margin-top: 1rem; padding: .7rem 1.4rem; font: inherit; font-weight: 600;
+           color: #fff; background: var(--acento); border: 0; border-radius: 8px; cursor: pointer; text-decoration: none; }
+  button:disabled { opacity: .6; cursor: wait; }
+  #estado { margin-top: 1rem; min-height: 1.5rem; }
+  #estado.ok { color: var(--ok); } #estado.mal { color: var(--mal); }
+  ol { margin: .5rem 0 0; padding-left: 1.5rem; } li.score { font-weight: 700; color: var(--acento); }
+</style>
+</head>
+<body>
+<main>
+  <h1><span>★</span> Score</h1>
+  <p class="suave">Películas de mejor a peor nota de FilmAffinity, por género y por época.</p>
+
+  <div class="caja">
+    <p>Entra con tu cuenta de Stremio y pulsa el botón: instala Score (o lo actualiza) y lo
+       coloca <strong>antes que Cinemeta</strong> en tu lista de addons, que es lo que hace falta
+       para ver la nota de FilmAffinity en la ficha de cada película.</p>
+    <p class="suave">Aparece en todos tus aparatos con esa cuenta, también en la tele.
+       Si algún día lo desinstalas o lo mueves, vuelve aquí y pulsa otra vez.</p>
+    <form id="form">
+      <label for="email">Email de tu cuenta de Stremio</label>
+      <input id="email" type="email" autocomplete="username" required>
+      <label for="password">Contraseña</label>
+      <input id="password" type="password" autocomplete="current-password" required>
+      <button id="boton" type="submit">Fix Score</button>
+    </form>
+    <div id="estado" role="status"></div>
+    <p class="suave">Tus datos van solo de este navegador a Stremio (api.strem.io); no se guardan en ningún
+       sitio y al terminar se cierra la sesión abierta aquí. El código está en
+       <a href="https://github.com/TLmaK0/stremio-score/blob/main/pagina/fix.js">fix.js</a>.</p>
+  </div>
+</main>
+<script src="fix.js"></script>
+<script>
+  const form = document.getElementById("form"), boton = document.getElementById("boton"),
+        estado = document.getElementById("estado");
+  const aviso = (t, clase = "") => { estado.className = clase; estado.textContent = t; };
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    boton.disabled = true;
+    try {
+      const r = await fixScore(form.email.value.trim(), form.password.value, aviso);
+      form.password.value = "";
+      aviso((r.instalado ? "Score instalado y colocado" : "Listo: Score va") +
+            " antes que Cinemeta. Cierra y vuelve a abrir Stremio en tus aparatos (también en la tele).", "ok");
+      const ol = document.createElement("ol");
+      for (const n of r.nombres) {
+        const li = document.createElement("li");
+        li.textContent = n;
+        if (n === "Score") li.className = "score";
+        ol.append(li);
+      }
+      estado.append(ol);
+    } catch (err) {
+      aviso("No se pudo: " + (err.message === "User not found" ? "no hay ninguna cuenta con ese email"
+            : err.message === "Wrong password" ? "contraseña incorrecta" : err.message), "mal");
+    } finally {
+      boton.disabled = false;
+    }
+  });
+</script>
+</body>
+</html>

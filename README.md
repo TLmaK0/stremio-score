@@ -15,36 +15,21 @@ años 80, 70 y 60, y "Antes de 1960".
 
 ## Instalar
 
-En Stremio → Addons → buscador, pega:
+Entra en **https://tlmak0.github.io/stremio-score/**, inicia sesión con tu cuenta de
+Stremio y pulsa **Fix Score**. Eso instala el addon (o lo actualiza) y lo coloca antes
+que Cinemeta en tu lista de addons. Va a la cuenta, así que aparece en todos los aparatos
+con esa cuenta (también en la tele: ciérrala y ábrela).
 
-```
-https://tlmak0.github.io/stremio-score/manifest.json
-```
-
-Va a la cuenta, así que aparece en todos los aparatos con esa cuenta (en la tele basta
-con entrar con la misma cuenta).
-
-### Ver la nota de FilmAffinity en la ficha: poner el addon antes que Cinemeta
-
-Stremio no mezcla fichas: al abrir una película usa la del **primer** addon de la lista
-que la tenga, y Cinemeta va primero de serie. Para ver la nota de FilmAffinity hay que
-subir este addon por encima de Cinemeta. Stremio no deja hacerlo desde la app, así que
-se usa una herramienta externa:
-
-1. Instala el addon como arriba.
-2. Abre [Stremio Addon Manager](https://stremio-addon-manager.vercel.app) (código en
-   [pancake3000/stremio-addon-manager](https://github.com/pancake3000/stremio-addon-manager);
-   no es oficial de Stremio) e inicia sesión con tu cuenta de Stremio.
-3. Arrastra **Score** por encima de **Cinemeta** y guarda los cambios en la cuenta.
-4. Cierra y vuelve a abrir Stremio en cada aparato (también en la tele).
-
-Notas:
+Por qué antes que Cinemeta: Stremio no mezcla fichas, usa la del **primer** addon de la
+lista que la tenga, y Cinemeta va primero de serie. Solo así se ve la nota de
+FilmAffinity en la ficha. Stremio no deja reordenar desde la app; la página lo hace con
+la API de Stremio (`pagina/fix.js`) desde el propio navegador, sin servidor: los datos
+van solo a `api.strem.io` y al terminar cierra la sesión que ha abierto.
 
 - Solo cambian las fichas de las películas del catálogo; con el resto este addon no
   responde y Stremio sigue con Cinemeta.
-- En la portada, las filas de este addon pasan a salir antes que las de Cinemeta.
-- Si reinstalas el addon vuelve al final de la lista: hay que repetir el paso 3.
-- Para deshacerlo, vuelve a subir Cinemeta al principio con la misma herramienta.
+- En la portada, las filas de este addon salen antes que las de Cinemeta.
+- Si lo desinstalas o reinstalas, vuelve a pulsar **Fix Score**.
 
 ## Cómo funciona
 
@@ -61,7 +46,8 @@ GitHub Pages sirve tal cual (no hay servidor).
    un emparejamiento (`"id-web": "tt…"`).
 4. Descarga de Cinemeta la ficha de cada película y le añade la nota de FilmAffinity.
 5. Escribe `docs/manifest.json`, los catálogos (general y por época, función
-   `epocas()`) paginados de 100 en 100 y las fichas en `docs/meta/movie/`.
+   `epocas()`) paginados de 100 en 100, las fichas en `docs/meta/movie/` y copia la
+   página de instalación (`pagina/`).
 
 `datos/peliculas.json` es el volcado completo (título, año, nota, votos, IMDb) para revisar.
 
